@@ -105,4 +105,10 @@ class AppSettingsStore(context: Context) {
         _settings.value = next
         return next
     }
+
+    /** Flush pending asynchronous preference writes before a full backup. */
+    fun flush() {
+        prefs.edit().commit()
+        secretsPrefs.edit().commit()
+    }
 }
