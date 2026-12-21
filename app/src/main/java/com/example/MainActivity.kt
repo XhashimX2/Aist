@@ -48,6 +48,7 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -117,6 +118,9 @@ import com.example.ui.viewmodel.ActiveModal
 import com.example.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -190,6 +194,19 @@ private fun StudioReaderApp(viewModel: MainViewModel) {
         contract = ActivityResultContracts.CreateDocument("text/markdown")
     ) { uri ->
         if (uri != null) viewModel.saveMarkdownToUri(uri)
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) viewModel.exportFullBackup(uri)
+    }
+
+    var pendingBackupImportUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) pendingBackupImportUri = uri
     }
 
     val imagePicker = rememberLauncherForActivityResult(
@@ -813,6 +830,13 @@ private fun StudioReaderApp(viewModel: MainViewModel) {
             onTestApiKey = viewModel::testAndListRemoteModels,
             onResetUsageToday = viewModel::resetUsageToday,
             onRefreshUsage = viewModel::refreshUsageSnapshot,
+            backupBusy = state.backupBusy,
+            backupMessage = state.backupMessage,
+            onExportBackup = {
+                val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                exportBackupLauncher.launch("studio-reader-backup-$stamp.zip")
+            },
+            onImportBackup = { importBackupLauncher.launch(arrayOf("*/*")) },
             onDismiss = viewModel::closeModal
         )
 
@@ -915,6 +939,51 @@ private fun StudioReaderApp(viewModel: MainViewModel) {
             onEvictCache = { viewModel.evictChatCache(modal.item.id) },
             onDeleteLocal = { viewModel.deleteLocalChat(modal.item.id) },
             onDismiss = viewModel::closeModal
+        )
+    }
+
+    pendingBackupImportUri?.let { importUri ->
+        val arabic = state.settings.language == "ar"
+        AlertDialog(
+            onDismissRequest = { pendingBackupImportUri = null },
+            title = {
+                Text(
+                    text = if (arabic) "استبدال كل البيانات الحالية؟" else "Replace all current data?",
+                    color = colors.textBright
+                )
+            },
+            text = {
+                Text(
+                    text = if (arabic) {
+                        "سيستبدل الاستيراد قاعدة البيانات والإعدادات والمحادثات والملفات الحالية بمحتويات النسخة الاحتياطية، ثم يعيد تشغيل التطبيق. لا يمكن التراجع بعد بدء الاستيراد."
+                    } else {
+                        "Import will replace the current database, settings, chats and files with the backup contents, then restart the app. This cannot be undone once import starts."
+                    },
+                    color = colors.textSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingBackupImportUri = null
+                        viewModel.importFullBackup(importUri)
+                    }
+                ) {
+                    Text(
+                        text = if (arabic) "استيراد واستبدال" else "Import and replace",
+                        color = colors.danger
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingBackupImportUri = null }) {
+                    Text(
+                        text = if (arabic) "إلغاء" else "Cancel",
+                        color = colors.textSecondary
+                    )
+                }
+            },
+            containerColor = colors.bgSurface
         )
     }
 }
