@@ -20,8 +20,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
@@ -91,16 +93,21 @@ fun SettingsModal(
     onTestApiKey: (String) -> Unit,
     onResetUsageToday: () -> Unit,
     onRefreshUsage: () -> Unit,
+    backupBusy: Boolean,
+    backupMessage: String,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalReaderColors.current
-    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 4)) }
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 5)) }
     val tabs = listOf(
         strings.tabGeneral,
         strings.tabFonts,
         strings.tabFolder,
         strings.tabReading,
-        strings.tabApiUsage
+        strings.tabApiUsage,
+        if (strings.isArabic) "النسخ الاحتياطي" else "Backup"
     )
 
     LaunchedEffect(selectedTab) {
@@ -188,6 +195,13 @@ fun SettingsModal(
                             onUpdateSettings = onUpdateSettings,
                             onTestApiKey = onTestApiKey,
                             onResetUsageToday = onResetUsageToday
+                        )
+                        5 -> BackupSettingsTab(
+                            strings = strings,
+                            backupBusy = backupBusy,
+                            backupMessage = backupMessage,
+                            onExportBackup = onExportBackup,
+                            onImportBackup = onImportBackup
                         )
                     }
                 }
@@ -441,6 +455,100 @@ private fun ToggleRow(title: String, checked: Boolean, onToggle: (Boolean) -> Un
             checked = checked,
             onCheckedChange = onToggle,
             colors = SwitchDefaults.colors(checkedThumbColor = colors.bgApp, checkedTrackColor = colors.textBright)
+        )
+    }
+}
+
+@Composable
+private fun BackupSettingsTab(
+    strings: AppStrings,
+    backupBusy: Boolean,
+    backupMessage: String,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit
+) {
+    val colors = LocalReaderColors.current
+    val arabic = strings.isArabic
+
+    Text(
+        text = if (arabic) "نسخة احتياطية كاملة" else "Full backup",
+        color = colors.textBright,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.SemiBold
+    )
+    Text(
+        text = if (arabic) {
+            "يُصدَّر ملف ZIP واحد يضم قاعدة البيانات كاملة: المحادثات وروابط AI Studio والهايلايت والوسوم والتثبيتات وقوائم التشغيل، إضافة إلى الإعدادات والمحادثات المحلية والمخزنة مؤقتًا والملفات الداخلية والخارجية الخاصة بالتطبيق وسجل الاستخدام ومفتاح Gemini API."
+        } else {
+            "Exports one ZIP containing the complete database: chats, AI Studio links, highlights, tags, pins and playlists, plus settings, local and cached chats, app-private internal and external files, usage history and the Gemini API key."
+        },
+        color = colors.textSecondary,
+        fontSize = 12.5.sp
+    )
+
+    Surface(
+        color = colors.bgSurfaceHigh,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, colors.borderMain),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = if (arabic) {
+                "تنبيه: النسخة تحتوي مفتاح API، فاحتفظ بها في مكان خاص. الاستيراد يستبدل بيانات التطبيق الحالية كلها ثم يعيد تشغيل التطبيق. إذن مجلد المصدر الخارجي لا ينتقل بين الأجهزة أو بعد إعادة التثبيت، وقد تحتاج إلى اختيار المجلد مجددًا؛ أما المحادثات المحلية والمخزنة داخل النسخة فتُستعاد كما هي."
+            } else {
+                "Warning: the backup contains your API key, so keep it private. Import replaces all current app data and restarts the app. External source-folder permission does not transfer between devices or after reinstalling, so you may need to select that folder again; local and cached chats inside the backup are restored as-is."
+            },
+            color = colors.textDim,
+            fontSize = 11.5.sp,
+            modifier = Modifier.padding(12.dp)
+        )
+    }
+
+    Button(
+        onClick = onExportBackup,
+        enabled = !backupBusy,
+        colors = ButtonDefaults.buttonColors(containerColor = colors.textBright, contentColor = colors.bgApp),
+        modifier = Modifier.fillMaxWidth().height(52.dp)
+    ) {
+        if (backupBusy) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+                color = colors.bgApp
+            )
+            Spacer(Modifier.width(8.dp))
+        } else {
+            Icon(Icons.Outlined.Download, null, modifier = Modifier.size(19.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(
+            text = if (arabic) "تصدير نسخة احتياطية كاملة" else "Export full backup",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+
+    OutlinedButton(
+        onClick = onImportBackup,
+        enabled = !backupBusy,
+        border = BorderStroke(1.dp, colors.borderStrong),
+        modifier = Modifier.fillMaxWidth().height(52.dp)
+    ) {
+        Icon(Icons.Outlined.Upload, null, tint = colors.textPrimary, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = if (arabic) "استيراد نسخة احتياطية" else "Import backup",
+            color = colors.textPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+
+    if (backupMessage.isNotBlank()) {
+        Text(
+            text = backupMessage,
+            color = colors.textSecondary,
+            fontSize = 12.sp
         )
     }
 }
