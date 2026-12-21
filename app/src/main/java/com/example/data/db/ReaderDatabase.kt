@@ -39,5 +39,12 @@ abstract class ReaderDatabase : RoomDatabase() {
                     .also { INSTANCE = it }
             }
         }
+
+        fun closeInstance() {
+            synchronized(this) {
+                INSTANCE?.close()
+                INSTANCE = null
+            }
+        }
     }
 }
