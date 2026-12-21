@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-theme="dark">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Studio Local Reader</title>
+  <link rel="stylesheet" href="/static/styles.css?v=2">
+  <link rel="stylesheet" href="/static/chat_mode.css?v=1">
+</head>
+
+<body>
+  <div id="app" class="app-shell">
+    <header id="topbar" class="topbar">
+      <div class="topbar-side topbar-start">
+        <button id="btn-toggle-left" class="icon-btn" type="button" data-i18n-title="toggleChats"
+          title="Toggle Chats Sidebar"></button>
+        <button id="btn-refresh" class="icon-btn" type="button" data-i18n-title="refresh"
+          title="Refresh Folders"></button>
+        <div class="search-anchor">
+          <button id="btn-search-toggle" class="icon-btn" type="button" data-i18n-title="search"
+            title="Search"></button>
+          <div id="search-popover" class="popover hidden">
+            <div class="popover-row">
+              <input id="search-input" class="text-input" type="text" autocomplete="off"
+                data-i18n-placeholder="searchPlaceholder" placeholder="Search chats...">
+              <button id="btn-search-clear" class="icon-btn small" type="button" title="Clear"></button>
+            </div>
+            <div class="popover-checks">
+              <label class="check-label">
+                <input id="chk-search-name" type="checkbox" checked>
+                <span data-i18n="searchInNames">File names</span>
+              </label>
+              <label class="check-label">
+                <input id="chk-search-content" type="checkbox">
+                <span data-i18n="searchInContent">Cached contents (no thoughts)</span>
+              </label>
+            </div>
+            <div id="search-status" class="popover-note"></div>
+          </div>
+        </div>
+        <button id="btn-tags-hub" class="icon-btn" type="button" data-i18n-title="tagsHub"
+          title="All Tagged Messages"></button>
+        <button id="btn-downloads" class="icon-btn dl-trigger" type="button" data-i18n-title="downloads"
+          title="Download Manager">
+          <span id="dl-badge-dot" class="dl-dot hidden"></span>
+        </button>
+        <button id="btn-new-chat" class="icon-btn" type="button" data-i18n-title="newChat"
+          title="New API Chat"></button>
+        <button id="btn-chat-mode" class="icon-btn" type="button" data-i18n-title="chatMode"
+          title="Toggle Chat Mode"></button>
+      </div>
+
+      <div class="topbar-center">
+        <button id="chat-title-btn" class="chat-title-btn" type="button" data-i18n-title="clickToRename"
+          title="Click to rename (display only)">
+          <span id="chat-title-text" class="chat-title-text" dir="auto">AI Studio Local Reader</span>
+        </button>
+        <input id="chat-title-input" class="chat-title-input hidden" type="text" dir="auto">
+      </div>
+
+      <div class="topbar-side topbar-end">
+        <button id="btn-open-media" class="icon-btn" type="button" data-i18n-title="mediaGallery" title="Chat Media"
+          disabled></button>
+        <button id="btn-edit-mode" class="icon-btn" type="button" data-i18n-title="selectMode"
+          title="Select Messages to Delete" disabled></button>
+        <button id="btn-export-md" class="icon-btn" type="button" data-i18n-title="exportMd" title="Export Markdown"
+          disabled></button>
+        <button id="btn-lang-toggle" class="pill-btn" type="button" title="Language">AR</button>
+        <button id="btn-theme-toggle" class="icon-btn" type="button" data-i18n-title="toggleTheme"
+          title="Toggle Theme"></button>
+        <button id="btn-chat-fullscreen" class="icon-btn" type="button" data-i18n-title="chatFullscreen"
+          title="Chat Fullscreen (Ctrl+Alt+F)"></button>
+        <button id="btn-os-fullscreen" class="icon-btn" type="button" data-i18n-title="appFullscreen"
+          title="App Fullscreen (F11)"></button>
+        <button id="btn-settings" class="icon-btn" type="button" data-i18n-title="settings" title="Settings"></button>
+        <button id="btn-toggle-right" class="icon-btn" type="button" data-i18n-title="toggleIndex"
+          title="Toggle Message Index"></button>
+      </div>
+    </header>
+
+    <div id="edit-bar" class="edit-bar hidden">
+      <div class="edit-bar-info">
+        <span id="edit-selected-count">0</span>
+        <span data-i18n="selectedMsgs">selected</span>
+        <span class="edit-bar-hint" data-i18n="editLocalNotice">Edits create a "Local" copy safely</span>
+      </div>
+      <div class="edit-bar-actions">
+        <button id="btn-edit-select-all" class="btn-secondary small" type="button" data-i18n="selectAll">Select
+          All</button>
+        <button id="btn-edit-clear" class="btn-secondary small" type="button" data-i18n="clear">Clear</button>
+        <button id="btn-edit-delete-selected" class="btn-danger small" type="button" data-i18n="deleteSelected">Delete
+          Selected</button>
+        <button id="btn-edit-exit" class="btn-ghost small" type="button" data-i18n="done">Done</button>
+      </div>
+    </div>
+
+    <div id="workspace" class="workspace">
+      <aside id="sidebar-left" class="sidebar sidebar-left">
+        <div class="sidebar-controls">
+          <div class="control-row">
+            <select id="filter-drive" class="select-input" title="Drive"></select>
+            <select id="filter-sort" class="select-input" title="Sort"></select>
+          </div>
+          <div class="control-row">
+            <select id="filter-cached" class="select-input" title="Cache status"></select>
+            <select id="filter-playlist" class="select-input" title="Playlist"></select>
+            <button id="btn-manage-playlists" class="icon-btn small" type="button" data-i18n-title="managePlaylists"
+              title="Manage Playlists"></button>
+          </div>
+          <div class="sidebar-meta-row">
+            <span id="list-summary-text" class="muted-text">0</span>
+            <label class="inline-check">
+              <input id="chk-show-attachments" type="checkbox">
+              <span data-i18n="showAttachments">Attachments</span>
+            </label>
+          </div>
+        </div>
+        <div id="chat-list" class="chat-list"></div>
+        <div id="chat-list-footer" class="sidebar-footer hidden">
+          <button id="btn-load-more" class="btn-secondary full-width" type="button" data-i18n="loadMore">Load
+            more</button>
+        </div>
+      </aside>
+
+      <main id="reader-pane" class="reader-pane">
+        <div id="chat-mode-bar" class="chat-mode-bar hidden">
+          <div class="cm-bar-row">
+            <div class="cm-bar-group">
+              <select id="cm-model" class="cm-select" title="Model"></select>
+              <input id="cm-custom-model" class="cm-input-custom-model hidden" type="text" dir="ltr" placeholder="model-id">
+            </div>
+            <div class="cm-bar-group">
+              <select id="cm-thinking" class="cm-select" title="Thinking"></select>
+              <input id="cm-thinking-budget" class="cm-input-mini hidden" type="number" min="0" step="128" placeholder="Budget">
+            </div>
+            <button id="cm-btn-stream" class="cm-chip-btn" type="button" data-i18n-title="cmBtnStreamTitle">Stream</button>
+            <button id="cm-btn-search" class="cm-chip-btn" type="button" data-i18n-title="cmBtnSearchTitle">Search</button>
+            <button id="cm-btn-url" class="cm-chip-btn" type="button" data-i18n-title="cmBtnUrlTitle">URL</button>
+            <button id="cm-btn-code" class="cm-chip-btn" type="button" data-i18n-title="cmBtnCodeTitle">Code</button>
+            <button id="cm-btn-hidden-ctx" class="cm-chip-btn" type="button" data-i18n="cmBtnHiddenMeta" data-i18n-title="cmBtnHiddenMetaTitle">Meta</button>
+            <button id="cm-btn-sys" class="cm-chip-btn" type="button" data-i18n-title="cmBtnSysTitle">Sys</button>
+            <div class="cm-spacer"></div>
+            <span id="cm-draft-badge" class="cm-draft-badge hidden"></span>
+            <button id="cm-btn-usage" class="cm-chip-btn" type="button" data-i18n-title="cmBtnUsageTitle">Usage</button>
+            <button id="cm-btn-exit" class="cm-chip-btn" type="button" data-i18n="cmBtnExit">Exit</button>
+          </div>
+          <div id="cm-sys-panel" class="cm-sys-panel hidden">
+            <textarea id="cm-sys-input" class="cm-sys-textarea" data-i18n-placeholder="cmSysPlaceholder" placeholder="System Instruction..."></textarea>
+            <div class="cm-sys-extra">
+              <label class="cm-bar-group">
+                <span>Temp</span>
+                <input id="cm-temp-input" class="cm-input-mini" type="number" min="0" max="2" step="0.1" placeholder="auto">
+              </label>
+              <label class="cm-bar-group">
+                <span>Max Out</span>
+                <input id="cm-max-tokens-input" class="cm-input-mini" type="number" min="0" step="256" placeholder="auto">
+              </label>
+            </div>
+          </div>
+        </div>
+        <div id="reader-banner" class="reader-banner hidden">
+          <span id="reader-banner-text"></span>
+          <div id="reader-banner-actions" class="reader-banner-actions"></div>
+        </div>
+        <div id="reader-scroll" class="reader-scroll">
+          <div id="reader-welcome" class="reader-welcome">
+            <div id="welcome-icon" class="welcome-icon"></div>
+            <h2 data-i18n="welcomeTitle">Select a chat to start reading</h2>
+            <p data-i18n="welcomeSub">Fast local cache for Google AI Studio chats. Original Drive files are never
+              modified.</p>
+            <div class="welcome-shortcuts">
+              <div><kbd>Alt</kbd> + <kbd>1</kbd> / <kbd>2</kbd> <span data-i18n="scNav">Previous / Next message</span>
+              </div>
+              <div><kbd>Alt</kbd> + <kbd>A–Z</kbd> <span data-i18n="scTag">Tag active message</span></div>
+              <div><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F</kbd> <span data-i18n="scChatFs">Chat-only
+                  fullscreen</span></div>
+              <div><kbd>F11</kbd> <span data-i18n="scAppFs">App fullscreen</span></div>
+              <div><kbd>Ctrl</kbd> + <kbd>+</kbd> / <kbd>-</kbd> <span data-i18n="scZoom">Font size</span></div>
+            </div>
+          </div>
+          <div id="reader-loading" class="reader-loading hidden">
+            <div class="spinner"></div>
+            <span data-i18n="loadingChat">Loading chat...</span>
+          </div>
+          <div id="reader-content" class="reader-content hidden"></div>
+        </div>
+
+        <div id="scroll-float" class="scroll-float">
+          <button id="btn-scroll-top" class="float-btn" type="button" data-i18n-title="scrollTop"
+            title="Scroll to top"></button>
+          <button id="btn-scroll-bottom" class="float-btn" type="button" data-i18n-title="scrollBottom"
+            title="Scroll to bottom"></button>
+        </div>
+        <div id="cm-drop-overlay" class="cm-drop-overlay hidden" data-i18n="cmDropHint">Drop files or images here</div>
+        <div id="chat-composer" class="chat-composer hidden">
+          <div class="cm-composer-inner">
+            <div id="cm-error-bar" class="cm-error-bar hidden">
+              <span id="cm-error-text"></span>
+              <div class="cm-error-actions">
+                <button id="cm-error-open-settings" class="btn-secondary small hidden" type="button" data-i18n="cmOpenSettings">API Settings</button>
+                <button id="cm-error-dismiss" class="btn-ghost small" type="button">×</button>
+              </div>
+            </div>
+            <div id="cm-attachments" class="cm-attachments-strip hidden"></div>
+            <div class="cm-input-shell">
+              <input id="cm-file-input" type="file" multiple class="hidden">
+              <button id="cm-btn-attach" class="icon-btn" type="button" data-i18n-title="cmAttach" title="Attach files or images"></button>
+              <textarea id="cm-input" class="cm-textarea" rows="1" data-i18n-placeholder="cmPlaceholder" placeholder="Type your message... (Paste image or drag files)"></textarea>
+              <button id="cm-send-btn" class="cm-send-btn" type="button">
+                <span id="cm-send-btn-text" data-i18n="cmSend">Send</span>
+              </button>
+            </div>
+            <div class="cm-status-hint">
+              <span id="cm-status-hint-text"></span>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <aside id="sidebar-right" class="sidebar sidebar-right">
+        <div class="index-header">
+          <div class="index-title-row">
+            <span class="index-title" data-i18n="messageIndex">Message Index</span>
+            <select id="index-filter" class="select-input compact">
+              <option value="all" data-i18n="indexAll">All</option>
+              <option value="user" data-i18n="indexQuestions">Questions</option>
+              <option value="model" data-i18n="indexAnswers">Answers</option>
+            </select>
+          </div>
+          <div id="index-stats" class="index-stats"></div>
+          <div id="index-tag-counts" class="index-tag-counts hidden"></div>
+        </div>
+        <div id="index-pinned-section" class="index-pinned hidden">
+          <div class="index-section-label">
+            <span id="pinned-section-icon"></span>
+            <span data-i18n="pinnedMessages">Pinned</span>
+          </div>
+          <div id="index-pinned-list" class="index-list"></div>
+        </div>
+        <div id="index-list" class="index-list index-main-list"></div>
+      </aside>
+    </div>
+  </div>
+
+  <div id="chat-tooltip" class="chat-tooltip hidden"></div>
+  <div id="context-menu" class="context-menu hidden"></div>
+  <div id="modal-root" class="modal-root hidden"></div>
+  <div id="lightbox" class="lightbox hidden">
+    <div class="lightbox-toolbar">
+      <span id="lightbox-caption" class="lightbox-caption"></span>
+      <div class="lightbox-actions">
+        <button id="lb-zoom-out" class="icon-btn" type="button" title="-"></button>
+        <span id="lb-zoom-val" class="lb-zoom-val">100%</span>
+        <button id="lb-zoom-in" class="icon-btn" type="button" title="+"></button>
+        <button id="lb-reset" class="icon-btn" type="button" title="Reset"></button>
+        <button id="lb-close" class="icon-btn" type="button" title="Close"></button>
+      </div>
+    </div>
+    <div id="lightbox-stage" class="lightbox-stage">
+      <img id="lightbox-img" src="" alt="">
+    </div>
+  </div>
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/static/i18n.js?v=2"></script>
+  <script src="/static/markdown.js?v=2"></script>
+  <script src="/static/modals.js?v=2"></script>
+  <script src="/static/chat_mode.js?v=1"></script>
+  <script src="/static/app.js?v=2"></script>
+</body>
+
+</html>
