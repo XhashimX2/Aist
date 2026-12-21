@@ -1,6 +1,8 @@
 package com.example.ui.viewmodel
 
+import android.app.AlarmManager
 import android.app.Application
+import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -21,6 +23,7 @@ import com.example.data.db.SubfolderSummary
 import com.example.data.db.TagCountRow
 import com.example.data.db.TaggedMessageRow
 import com.example.data.db.TextHighlightEntity
+import com.example.data.backup.BackupManager
 import com.example.data.gemini.GeminiApiException
 import com.example.data.gemini.GeminiService
 import com.example.data.gemini.GeminiUsageTracker
@@ -130,7 +133,9 @@ data class ReaderUiState(
     val flashMsgIndex: Int? = null,
     val remoteModels: List<RemoteModelInfo> = emptyList(),
     val remoteModelsLoading: Boolean = false,
-    val remoteModelsMessage: String = ""
+    val remoteModelsMessage: String = "",
+    val backupBusy: Boolean = false,
+    val backupMessage: String = ""
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -139,6 +144,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val db = ReaderDatabase.getInstance(appContext)
     private val scanner = SafFolderScanner(appContext, db.chatItemDao())
     val repository = ReaderRepository(appContext, db, scanner)
+    private val backupManager = BackupManager(appContext, db)
     val usageTracker = GeminiUsageTracker(appContext)
     val geminiService = GeminiService(appContext, usageTracker)
 
@@ -1015,5 +1021,96 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             usageTracker.refreshSnapshot()
         }
+    }
+
+    // Full backup export / import
+    fun exportFullBackup(uri: Uri) {
+        if (_uiState.value.backupBusy) return
+        val arabic = settingsStore.settings.value.language == "ar"
+        _uiState.update {
+            it.copy(
+                backupBusy = true,
+                backupMessage = if (arabic) "جارٍ إنشاء النسخة الاحتياطية الكاملة…" else "Creating full backup…"
+            )
+        }
+        viewModelScope.launch {
+            try {
+                stopStreaming()
+                withContext(Dispatchers.IO) { settingsStore.flush() }
+                val result = backupManager.exportTo(uri)
+                val sizeMb = result.totalBytes / (1024.0 * 1024.0)
+                val message = if (arabic) {
+                    "اكتمل التصدير: ${result.fileCount} ملفًا، %.1f MB قبل الضغط".format(sizeMb)
+                } else {
+                    "Backup exported: ${result.fileCount} files, %.1f MB before compression".format(sizeMb)
+                }
+                _uiState.update { it.copy(backupBusy = false, backupMessage = message) }
+                emitToast(message)
+            } catch (e: Exception) {
+                val message = if (arabic) {
+                    "فشل التصدير: ${e.message ?: "خطأ غير معروف"}"
+                } else {
+                    "Backup export failed: ${e.message ?: "Unknown error"}"
+                }
+                _uiState.update { it.copy(backupBusy = false, backupMessage = message) }
+                emitToast(message)
+            }
+        }
+    }
+
+    fun importFullBackup(uri: Uri) {
+        if (_uiState.value.backupBusy) return
+        val arabic = settingsStore.settings.value.language == "ar"
+        _uiState.update {
+            it.copy(
+                backupBusy = true,
+                backupMessage = if (arabic) {
+                    "جارٍ استيراد النسخة الاحتياطية… سيُعاد تشغيل التطبيق بعد الانتهاء"
+                } else {
+                    "Importing backup… The app will restart when finished"
+                }
+            )
+        }
+        viewModelScope.launch {
+            try {
+                stopStreaming()
+                chatObserversJob?.cancel()
+                searchJob?.cancel()
+                backupManager.importFrom(uri)
+                restartApp()
+            } catch (e: Exception) {
+                val message = if (arabic) {
+                    "فشل الاستيراد: ${e.message ?: "خطأ غير معروف"}"
+                } else {
+                    "Backup import failed: ${e.message ?: "Unknown error"}"
+                }
+                _uiState.update { it.copy(backupBusy = false, backupMessage = message) }
+                emitToast(message)
+            }
+        }
+    }
+
+    private fun restartApp() {
+        val launchIntent = appContext.packageManager
+            .getLaunchIntentForPackage(appContext.packageName)
+            ?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            }
+        if (launchIntent != null) {
+            val pendingIntent = PendingIntent.getActivity(
+                appContext,
+                9911,
+                launchIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            alarmManager.set(
+                AlarmManager.RTC,
+                System.currentTimeMillis() + 350L,
+                pendingIntent
+            )
+        }
+        android.os.Process.killProcess(android.os.Process.myPid())
+        kotlin.system.exitProcess(0)
     }
 }
