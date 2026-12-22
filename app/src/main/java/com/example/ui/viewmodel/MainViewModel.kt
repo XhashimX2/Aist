@@ -54,6 +54,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -124,12 +128,15 @@ data class ReaderUiState(
     val rangeStartIndex: Int? = null,
     val highlightModeEnabled: Boolean = false,
     val selectedHighlightPopover: TextHighlightEntity? = null,
+    val canUndoHighlight: Boolean = false,
     val isFullscreen: Boolean = false,
     val activeModal: ActiveModal = ActiveModal.None,
     val filter: FilterState = FilterState(),
     val chatMode: ChatModeDraftState = ChatModeDraftState(),
     val streaming: StreamingState = StreamingState(),
     val pendingScrollToMsgIndex: Int? = null,
+    val pendingScrollOffset: Int = 0,
+    val pendingScrollInstant: Boolean = false,
     val flashMsgIndex: Int? = null,
     val remoteModels: List<RemoteModelInfo> = emptyList(),
     val remoteModelsLoading: Boolean = false,
@@ -234,11 +241,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 .sortedWith(
                     when (f.sort) {
-                        "last_asc" -> compareBy { it.lastMsgTime.ifEmpty { "9999" } }
-                        "first_desc" -> compareByDescending { it.firstMsgTime.ifEmpty { "" } }
-                        "first_asc" -> compareBy { it.firstMsgTime.ifEmpty { "9999" } }
-                        "name_asc" -> compareBy { (it.displayName?.takeIf { d -> d.isNotBlank() } ?: it.fileName).lowercase() }
-                        else -> compareByDescending { it.lastMsgTime.ifEmpty { "" } }
+                        "recent" -> compareByDescending<ChatItemWithHighlightCount> { it.lastOpenedAt }
+                            .thenByDescending { chatSortTimeMillis(it.lastMsgTime, it.mtime, it.createdAt) }
+                            .thenBy { it.effectiveSortName() }
+                        "last_asc" -> compareBy<ChatItemWithHighlightCount> {
+                            chatSortTimeMillis(it.lastMsgTime, it.mtime, it.createdAt)
+                        }.thenBy { it.effectiveSortName() }
+                        "first_desc" -> compareByDescending<ChatItemWithHighlightCount> {
+                            chatSortTimeMillis(it.firstMsgTime, it.mtime, it.createdAt)
+                        }.thenBy { it.effectiveSortName() }
+                        "first_asc" -> compareBy<ChatItemWithHighlightCount> {
+                            chatSortTimeMillis(it.firstMsgTime, it.mtime, it.createdAt)
+                        }.thenBy { it.effectiveSortName() }
+                        "name_asc" -> compareBy { it.effectiveSortName() }
+                        else -> compareByDescending<ChatItemWithHighlightCount> {
+                            chatSortTimeMillis(it.lastMsgTime, it.mtime, it.createdAt)
+                        }.thenBy { it.effectiveSortName() }
                     }
                 )
                 .toList()
@@ -251,6 +269,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var searchJob: Job? = null
     private var streamJob: Job? = null
     private var cancelStreamFlag = AtomicBoolean(false)
+
+    private fun ChatItemWithHighlightCount.effectiveSortName(): String =
+        (displayName?.takeIf { it.isNotBlank() } ?: fileName).lowercase()
+
+    private fun chatSortTimeMillis(value: String, fileMtime: Long, createdAt: Long): Long {
+        val parsed = parseChatTimestampMillis(value)
+        if (parsed > 0L) return parsed
+        // Scanned but never-opened chats have no first/last message metadata yet.
+        // Like the Python app, fall back to the source file modification time.
+        return when {
+            fileMtime > 0L -> fileMtime
+            createdAt > 0L -> createdAt
+            else -> 0L
+        }
+    }
+
+    private fun parseChatTimestampMillis(value: String): Long {
+        val text = value.trim()
+        if (text.isEmpty()) return 0L
+        text.toLongOrNull()?.let { return if (it in 1..9_999_999_999L) it * 1000L else it }
+        runCatching { return Instant.parse(text).toEpochMilli() }
+        runCatching { return OffsetDateTime.parse(text).toInstant().toEpochMilli() }
+        runCatching {
+            return LocalDateTime.parse(text.replace(' ', 'T'))
+                .toInstant(ZoneOffset.UTC)
+                .toEpochMilli()
+        }
+        return 0L
+    }
 
     init {
         viewModelScope.launch {
@@ -356,7 +403,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             try {
-                val (item, data) = repository.loadChat(chatId, forceRefresh)
+                val (loadedItem, data) = repository.loadChat(chatId, forceRefresh)
+                val openedAt = System.currentTimeMillis()
+                repository.markChatOpened(chatId, openedAt)
+                val item = loadedItem.copy(lastOpenedAt = openedAt)
                 val warn = if (item.itemType == "chat" && !item.sourceAvailable) {
                     "Source file unavailable — reading from cache."
                 } else ""
@@ -366,7 +416,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         activeChatItem = item,
                         activeChatData = data,
                         activeChatWarning = warn,
-                        pendingScrollToMsgIndex = scrollToMsgIndex,
+                        pendingScrollToMsgIndex = scrollToMsgIndex
+                            ?: item.lastScrollMsgIndex.coerceIn(0, data.messages.lastIndex.coerceAtLeast(0)),
+                        pendingScrollOffset = if (scrollToMsgIndex == null) item.lastScrollOffset else 0,
+                        pendingScrollInstant = scrollToMsgIndex == null,
                         flashMsgIndex = scrollToMsgIndex,
                         chatMode = it.chatMode.copy(
                             systemInstruction = if (it.chatMode.enabled) data.systemInstruction else it.chatMode.systemInstruction
@@ -403,7 +456,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearPendingScroll() {
-        _uiState.update { it.copy(pendingScrollToMsgIndex = null) }
+        _uiState.update {
+            it.copy(
+                pendingScrollToMsgIndex = null,
+                pendingScrollOffset = 0,
+                pendingScrollInstant = false
+            )
+        }
+    }
+
+    fun saveReadingPosition(chatId: String, msgIndex: Int, offset: Int) {
+        viewModelScope.launch {
+            repository.saveReadingPosition(chatId, msgIndex, offset)
+        }
     }
 
     fun clearFlashMsg() {
@@ -411,10 +476,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun jumpToMessage(msgIndex: Int) {
-        _uiState.update { it.copy(pendingScrollToMsgIndex = msgIndex, flashMsgIndex = msgIndex, activeModal = ActiveModal.None) }
+        _uiState.update {
+            it.copy(
+                pendingScrollToMsgIndex = msgIndex,
+                pendingScrollOffset = 0,
+                pendingScrollInstant = false,
+                flashMsgIndex = msgIndex,
+                activeModal = ActiveModal.None
+            )
+        }
     }
 
     // Study Highlights
+    private data class HighlightUndoSnapshot(
+        val chatId: String,
+        val highlights: List<TextHighlightEntity>
+    )
+
+    private val highlightUndoStack = ArrayDeque<HighlightUndoSnapshot>()
+
+    private fun pushHighlightUndoSnapshot() {
+        val chatId = _uiState.value.activeChatItem?.id ?: return
+        highlightUndoStack.addLast(
+            HighlightUndoSnapshot(chatId, _uiState.value.highlights.toList())
+        )
+        while (highlightUndoStack.size > 30) highlightUndoStack.removeFirst()
+        _uiState.update { it.copy(canUndoHighlight = true) }
+    }
+
+    fun undoHighlight() {
+        val snapshot = highlightUndoStack.removeLastOrNull() ?: return
+        _uiState.update {
+            it.copy(
+                canUndoHighlight = highlightUndoStack.isNotEmpty(),
+                selectedHighlightPopover = null
+            )
+        }
+        viewModelScope.launch {
+            repository.replaceHighlightsForChat(snapshot.chatId, snapshot.highlights)
+        }
+    }
+
     fun toggleHighlightMode() {
         _uiState.update {
             it.copy(
@@ -424,8 +526,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setActiveHighlightColor(colorId: Int) {
-        settingsStore.update { it.copy(activeHighlightColorId = colorId.coerceIn(1, 5)) }
+    fun setActiveHighlightColor(colorId: Int, customColorArgb: Long? = null) {
+        settingsStore.update {
+            it.copy(
+                activeHighlightColorId = colorId.coerceIn(1, 6),
+                activeHighlightCustomColorArgb = customColorArgb ?: it.activeHighlightCustomColorArgb
+            )
+        }
     }
 
     fun createHighlight(
@@ -434,10 +541,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         blockIndex: Int,
         startOffset: Int,
         endOffset: Int,
-        plainText: String
+        plainText: String,
+        plainOffsetBase: Int = 0
     ) {
         val chatId = _uiState.value.activeChatItem?.id ?: return
         val colorId = _uiState.value.settings.activeHighlightColorId
+        val customColorArgb = _uiState.value.settings.activeHighlightCustomColorArgb.takeIf { colorId == 6 }
+        pushHighlightUndoSnapshot()
         viewModelScope.launch {
             repository.addOrMergeHighlight(
                 chatId = chatId,
@@ -447,7 +557,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 startOffset = startOffset,
                 endOffset = endOffset,
                 colorId = colorId,
-                blockPlainText = plainText
+                customColorArgb = customColorArgb,
+                blockPlainText = plainText,
+                plainOffsetBase = plainOffsetBase
             )
         }
     }
@@ -460,16 +572,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(selectedHighlightPopover = null) }
     }
 
-    fun recolorSelectedHighlight(colorId: Int) {
+    fun recolorSelectedHighlight(colorId: Int, customColorArgb: Long? = null) {
         val target = _uiState.value.selectedHighlightPopover ?: return
+        if (target.colorId == colorId && target.customColorArgb == customColorArgb) return
+        pushHighlightUndoSnapshot()
         viewModelScope.launch {
-            repository.updateHighlightColor(target.id, colorId)
-            _uiState.update { it.copy(selectedHighlightPopover = target.copy(colorId = colorId)) }
+            repository.updateHighlightColor(target.id, colorId, customColorArgb)
+            _uiState.update {
+                it.copy(
+                    selectedHighlightPopover = target.copy(
+                        colorId = colorId,
+                        customColorArgb = customColorArgb
+                    )
+                )
+            }
         }
     }
 
     fun deleteSelectedHighlight() {
         val target = _uiState.value.selectedHighlightPopover ?: return
+        pushHighlightUndoSnapshot()
         viewModelScope.launch {
             repository.deleteHighlight(target.id)
             _uiState.update { it.copy(selectedHighlightPopover = null) }
