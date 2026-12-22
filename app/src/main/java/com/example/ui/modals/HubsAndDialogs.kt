@@ -79,6 +79,8 @@ import com.example.data.model.ChatMessage
 import com.example.ui.i18n.AppStrings
 import com.example.ui.markdown.BiDiUtils
 import com.example.ui.theme.HighlightPaletteColor
+import com.example.ui.theme.highlightFill
+import com.example.ui.theme.highlightSwatch
 import com.example.ui.theme.LocalReaderColors
 import com.example.ui.theme.TagColorsMap
 
@@ -223,7 +225,6 @@ fun TagsAndHighlightsHubModal(
                     } else {
                         LazyColumn(modifier = Modifier.heightIn(max = 480.dp)) {
                             items(shown, key = { it.id }) { h ->
-                                val pal = HighlightPaletteColor.fromId(h.colorId)
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -231,13 +232,13 @@ fun TagsAndHighlightsHubModal(
                                         .padding(horizontal = 14.dp, vertical = 10.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Box(Modifier.size(10.dp).clip(CircleShape).background(pal.swatch))
+                                        Box(Modifier.size(10.dp).clip(CircleShape).background(highlightSwatch(h.colorId, h.customColorArgb)))
                                         Text(h.chatName, color = colors.textBright, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                         Text("#${h.msgIndex + 1}", color = colors.textDim, fontSize = 11.sp)
                                     }
                                     Spacer(Modifier.height(4.dp))
                                     Surface(
-                                        color = pal.fill(colors.isDark),
+                                        color = highlightFill(h.colorId, h.customColorArgb, colors.isDark),
                                         shape = RoundedCornerShape(7.dp)
                                     ) {
                                         Text(

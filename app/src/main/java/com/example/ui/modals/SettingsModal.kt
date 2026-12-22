@@ -254,6 +254,7 @@ private fun GeneralSettingsTab(
     Text(if (strings.isArabic) "الترتيب الافتراضي" else "Default Sort", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         listOf(
+            "recent" to strings.sortRecent,
             "last_desc" to strings.sortLastDesc,
             "last_asc" to strings.sortLastAsc,
             "first_desc" to strings.sortFirstDesc,
