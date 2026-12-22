@@ -48,7 +48,7 @@ import com.example.data.db.TextHighlightEntity
 import com.example.data.model.ChatMessage
 import com.example.ui.i18n.AppStrings
 import com.example.ui.markdown.BiDiUtils
-import com.example.ui.theme.HighlightPaletteColor
+import com.example.ui.theme.highlightSwatch
 import com.example.ui.theme.LocalReaderColors
 import com.example.ui.theme.TagColorsMap
 
@@ -239,7 +239,8 @@ fun EndDrawerContent(
                                 )
                             }
                             if (msgHighlights.isNotEmpty()) {
-                                val hc = HighlightPaletteColor.fromId(msgHighlights.first().colorId).swatch
+                                val firstHighlight = msgHighlights.first()
+                                val hc = highlightSwatch(firstHighlight.colorId, firstHighlight.customColorArgb)
                                 Surface(
                                     color = hc.copy(alpha = 0.25f),
                                     shape = RoundedCornerShape(4.dp)

@@ -194,7 +194,7 @@ fun StartDrawerContent(
                 modifier = Modifier.size(48.dp).testTag("open_highlights_hub_button")
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.AutoAwesome, contentDescription = strings.highlightsHub, tint = Color(0xFFF3C969), modifier = Modifier.size(20.dp))
+                    Icon(Icons.Outlined.AutoAwesome, contentDescription = strings.highlightsHub, tint = colors.textSecondary, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -301,6 +301,7 @@ fun StartDrawerContent(
 
             Box(modifier = Modifier.weight(1f)) {
                 val sortLabel = when (filter.sort) {
+                    "recent" -> strings.sortRecent
                     "last_asc" -> strings.sortLastAsc
                     "first_desc" -> strings.sortFirstDesc
                     "first_asc" -> strings.sortFirstAsc
@@ -324,6 +325,7 @@ fun StartDrawerContent(
                     containerColor = colors.bgSurfaceHigh
                 ) {
                     listOf(
+                        "recent" to strings.sortRecent,
                         "last_desc" to strings.sortLastDesc,
                         "last_asc" to strings.sortLastAsc,
                         "first_desc" to strings.sortFirstDesc,
@@ -479,12 +481,12 @@ fun StartDrawerContent(
                                 }
                                 if (item.highlightCount > 0) {
                                     Surface(
-                                        color = Color(0x33F3C969),
+                                        color = colors.bgActive,
                                         shape = RoundedCornerShape(4.dp)
                                     ) {
                                         Text(
                                             text = "★ ${item.highlightCount}",
-                                            color = Color(0xFFF3C969),
+                                            color = colors.textSecondary,
                                             fontSize = 9.5.sp,
                                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                         )

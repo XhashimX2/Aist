@@ -49,7 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.i18n.AppStrings
-import com.example.ui.theme.HighlightPaletteColor
+import com.example.ui.theme.highlightSwatch
 import com.example.ui.theme.LocalReaderColors
 
 @Composable
@@ -61,6 +61,7 @@ fun ReaderTopBar(
     isDark: Boolean,
     highlightModeEnabled: Boolean,
     activeHighlightColorId: Int,
+    activeHighlightCustomColorArgb: Long = 0xFFF3C969,
     onOpenStartDrawer: () -> Unit,
     onOpenEndDrawer: () -> Unit,
     onTitleClick: () -> Unit,
@@ -76,7 +77,7 @@ fun ReaderTopBar(
 ) {
     val colors = LocalReaderColors.current
     var menuExpanded by remember { mutableStateOf(false) }
-    val activeSwatch = HighlightPaletteColor.fromId(activeHighlightColorId).swatch
+    val activeSwatch = highlightSwatch(activeHighlightColorId, activeHighlightCustomColorArgb)
 
     Surface(
         color = colors.bgTopbar,

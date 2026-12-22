@@ -16,16 +16,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BorderColor
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FullscreenExit
+import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,7 +48,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.db.TextHighlightEntity
 import com.example.ui.i18n.AppStrings
+import com.example.ui.theme.CUSTOM_HIGHLIGHT_COLOR_ID
 import com.example.ui.theme.HighlightPaletteColor
+import com.example.ui.theme.highlightSwatch
 import com.example.ui.theme.LocalReaderColors
 
 /**
@@ -47,11 +60,26 @@ import com.example.ui.theme.LocalReaderColors
 fun HighlightModeBar(
     strings: AppStrings,
     activeColorId: Int,
-    onSelectColor: (Int) -> Unit,
+    activeCustomColorArgb: Long,
+    canUndo: Boolean,
+    onSelectColor: (Int, Long?) -> Unit,
+    onUndo: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalReaderColors.current
+    var showCustomColorPicker by remember { mutableStateOf(false) }
+    if (showCustomColorPicker) {
+        CustomHighlightColorDialog(
+            strings = strings,
+            initialColorArgb = activeCustomColorArgb,
+            onDismiss = { showCustomColorPicker = false },
+            onApply = { argb ->
+                showCustomColorPicker = false
+                onSelectColor(CUSTOM_HIGHLIGHT_COLOR_ID, argb)
+            }
+        )
+    }
     Surface(
         color = colors.bgSurfaceHigh,
         border = BorderStroke(1.dp, colors.borderStrong),
@@ -71,7 +99,7 @@ fun HighlightModeBar(
                             .minimumInteractiveComponentSize()
                             .size(48.dp)
                             .clip(CircleShape)
-                            .clickable { onSelectColor(pal.id) }
+                            .clickable { onSelectColor(pal.id, null) }
                             .testTag("hl_swatch_${pal.id}")
                     ) {
                         Box(
@@ -87,7 +115,25 @@ fun HighlightModeBar(
                         )
                     }
                 }
+                CustomHighlightSwatch(
+                    selected = activeColorId == CUSTOM_HIGHLIGHT_COLOR_ID,
+                    customColorArgb = activeCustomColorArgb,
+                    contentDescription = strings.customHighlightColor,
+                    onClick = { showCustomColorPicker = true }
+                )
                 Spacer(Modifier.weight(1f))
+                IconButton(
+                    onClick = onUndo,
+                    enabled = canUndo,
+                    modifier = Modifier.testTag("undo_highlight_button")
+                ) {
+                    Icon(
+                        Icons.Outlined.Undo,
+                        contentDescription = strings.undoHighlight,
+                        tint = if (canUndo) colors.textSecondary else colors.textDim.copy(alpha = 0.35f),
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
                 IconButton(onClick = onClose, modifier = Modifier.testTag("close_highlight_mode_button")) {
                     Icon(Icons.Outlined.Close, contentDescription = strings.close, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
                 }
@@ -110,12 +156,26 @@ fun HighlightModeBar(
 fun HighlightActionPopover(
     strings: AppStrings,
     highlight: TextHighlightEntity,
-    onSelectColor: (Int) -> Unit,
+    canUndo: Boolean,
+    onSelectColor: (Int, Long?) -> Unit,
+    onUndo: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalReaderColors.current
+    var showCustomColorPicker by remember { mutableStateOf(false) }
+    if (showCustomColorPicker) {
+        CustomHighlightColorDialog(
+            strings = strings,
+            initialColorArgb = highlight.customColorArgb ?: 0xFFF3C969,
+            onDismiss = { showCustomColorPicker = false },
+            onApply = { argb ->
+                showCustomColorPicker = false
+                onSelectColor(CUSTOM_HIGHLIGHT_COLOR_ID, argb)
+            }
+        )
+    }
     Surface(
         color = colors.bgSurfaceHigh.copy(alpha = 0.96f),
         shape = RoundedCornerShape(16.dp),
@@ -143,7 +203,7 @@ fun HighlightActionPopover(
                             .minimumInteractiveComponentSize()
                             .size(48.dp)
                             .clip(CircleShape)
-                            .clickable { onSelectColor(pal.id) }
+                            .clickable { onSelectColor(pal.id, null) }
                             .testTag("popover_hl_color_${pal.id}")
                     ) {
                         Box(
@@ -158,6 +218,24 @@ fun HighlightActionPopover(
                                 )
                         )
                     }
+                }
+                CustomHighlightSwatch(
+                    selected = highlight.colorId == CUSTOM_HIGHLIGHT_COLOR_ID,
+                    customColorArgb = highlight.customColorArgb ?: 0xFFF3C969,
+                    contentDescription = strings.customHighlightColor,
+                    onClick = { showCustomColorPicker = true }
+                )
+                IconButton(
+                    onClick = onUndo,
+                    enabled = canUndo,
+                    modifier = Modifier.testTag("popover_undo_highlight_button")
+                ) {
+                    Icon(
+                        Icons.Outlined.Undo,
+                        contentDescription = strings.undoHighlight,
+                        tint = if (canUndo) colors.textSecondary else colors.textDim.copy(alpha = 0.35f),
+                        modifier = Modifier.size(19.dp)
+                    )
                 }
                 IconButton(
                     onClick = onDelete,
@@ -195,13 +273,16 @@ fun FullscreenCornerPill(
     strings: AppStrings,
     highlightModeEnabled: Boolean,
     activeColorId: Int,
+    activeCustomColorArgb: Long,
+    canUndo: Boolean,
     onToggleHighlightMode: () -> Unit,
+    onUndo: () -> Unit,
     onCycleColor: () -> Unit,
     onExitFullscreen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalReaderColors.current
-    val swatch = HighlightPaletteColor.fromId(activeColorId).swatch
+    val swatch = highlightSwatch(activeColorId, activeCustomColorArgb)
 
     Surface(
         color = colors.bgTopbar.copy(alpha = 0.58f),
@@ -220,7 +301,7 @@ fun FullscreenCornerPill(
                 Icon(
                     imageVector = Icons.Outlined.BorderColor,
                     contentDescription = strings.highlightMode,
-                    tint = if (highlightModeEnabled) swatch else colors.textSecondary,
+                    tint = if (highlightModeEnabled) colors.textBright else colors.textSecondary,
                     modifier = Modifier.size(19.dp)
                 )
             }
@@ -244,6 +325,18 @@ fun FullscreenCornerPill(
                 }
             }
             IconButton(
+                onClick = onUndo,
+                enabled = canUndo,
+                modifier = Modifier.testTag("fs_undo_highlight_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Undo,
+                    contentDescription = strings.undoHighlight,
+                    tint = if (canUndo) colors.textSecondary else colors.textDim.copy(alpha = 0.35f),
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            IconButton(
                 onClick = onExitFullscreen,
                 modifier = Modifier.testTag("fs_exit_button")
             ) {
@@ -256,4 +349,138 @@ fun FullscreenCornerPill(
             }
         }
     }
+}
+
+
+@Composable
+private fun CustomHighlightSwatch(
+    selected: Boolean,
+    customColorArgb: Long,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    val colors = LocalReaderColors.current
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .testTag("hl_custom_swatch")
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(if (selected) 26.dp else 20.dp)
+                .clip(CircleShape)
+                .background(Color(customColorArgb))
+                .border(
+                    width = if (selected) 2.5.dp else 1.dp,
+                    color = if (selected) colors.textBright else colors.borderStrong,
+                    shape = CircleShape
+                )
+        ) {
+            Icon(
+                Icons.Outlined.Add,
+                contentDescription = contentDescription,
+                tint = Color.White,
+                modifier = Modifier.size(13.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CustomHighlightColorDialog(
+    strings: AppStrings,
+    initialColorArgb: Long,
+    onDismiss: () -> Unit,
+    onApply: (Long) -> Unit
+) {
+    val colors = LocalReaderColors.current
+    var red by remember(initialColorArgb) {
+        mutableFloatStateOf(((initialColorArgb shr 16) and 0xFF).toFloat())
+    }
+    var green by remember(initialColorArgb) {
+        mutableFloatStateOf(((initialColorArgb shr 8) and 0xFF).toFloat())
+    }
+    var blue by remember(initialColorArgb) {
+        mutableFloatStateOf((initialColorArgb and 0xFF).toFloat())
+    }
+    var hex by remember(initialColorArgb) {
+        mutableStateOf(String.format("%06X", initialColorArgb and 0xFFFFFF))
+    }
+
+    fun currentArgb(): Long =
+        0xFF000000L or (red.toInt().toLong() shl 16) or
+            (green.toInt().toLong() shl 8) or blue.toInt().toLong()
+
+    fun syncHex() {
+        hex = String.format("%06X", currentArgb() and 0xFFFFFF)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.bgSurface,
+        title = { Text(strings.customHighlightColor, color = colors.textBright) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(currentArgb()))
+                        .border(1.dp, colors.borderStrong, RoundedCornerShape(8.dp))
+                )
+                Text("R ${red.toInt()}", color = colors.textSecondary, fontSize = 12.sp)
+                Slider(
+                    value = red,
+                    onValueChange = { red = it; syncHex() },
+                    valueRange = 0f..255f
+                )
+                Text("G ${green.toInt()}", color = colors.textSecondary, fontSize = 12.sp)
+                Slider(
+                    value = green,
+                    onValueChange = { green = it; syncHex() },
+                    valueRange = 0f..255f
+                )
+                Text("B ${blue.toInt()}", color = colors.textSecondary, fontSize = 12.sp)
+                Slider(
+                    value = blue,
+                    onValueChange = { blue = it; syncHex() },
+                    valueRange = 0f..255f
+                )
+                OutlinedTextField(
+                    value = hex,
+                    onValueChange = { input ->
+                        val cleaned = input.removePrefix("#").filter {
+                            it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F'
+                        }.take(6)
+                        hex = cleaned
+                        if (cleaned.length == 6) {
+                            val value = cleaned.toLong(16)
+                            red = ((value shr 16) and 0xFF).toFloat()
+                            green = ((value shr 8) and 0xFF).toFloat()
+                            blue = (value and 0xFF).toFloat()
+                        }
+                    },
+                    label = { Text("HEX") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onApply(currentArgb()) }) {
+                Text(strings.applyColor)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.cancel)
+            }
+        }
+    )
 }
