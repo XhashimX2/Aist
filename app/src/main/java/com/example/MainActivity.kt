@@ -73,10 +73,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -117,10 +122,13 @@ import com.example.ui.theme.fontFamilyForId
 import com.example.ui.viewmodel.ActiveModal
 import com.example.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.hypot
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -179,6 +187,11 @@ private fun StudioReaderApp(viewModel: MainViewModel) {
 
     val startDrawerState = rememberDrawerState(DrawerValue.Closed)
     var endDrawerOpen by remember { mutableStateOf(false) }
+    var showFullscreenControls by remember { mutableStateOf(true) }
+
+    LaunchedEffect(state.isFullscreen) {
+        if (state.isFullscreen) showFullscreenControls = true
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
     var sysInstExpanded by remember { mutableStateOf(false) }
@@ -222,14 +235,51 @@ private fun StudioReaderApp(viewModel: MainViewModel) {
         }
     }
 
-    // Auto-scroll when jumping to a message
-    LaunchedEffect(state.pendingScrollToMsgIndex, state.activeChatData?.messages?.size) {
+    // Restore the last reading position when opening a chat; animate explicit jumps.
+    LaunchedEffect(
+        state.pendingScrollToMsgIndex,
+        state.pendingScrollOffset,
+        state.pendingScrollInstant,
+        state.activeChatItem?.id,
+        state.activeChatData?.messages?.size,
+        state.isFullscreen
+    ) {
         val target = state.pendingScrollToMsgIndex ?: return@LaunchedEffect
         val data = state.activeChatData ?: return@LaunchedEffect
-        val offset = if (data.systemInstruction.isNotBlank()) 1 else 0
+        val systemItemVisible = data.systemInstruction.isNotBlank() && !state.isFullscreen
+        val offset = if (systemItemVisible) 1 else 0
         val idx = (target + offset).coerceIn(0, (data.messages.size + offset - 1).coerceAtLeast(0))
-        listState.animateScrollToItem(idx)
+        if (state.pendingScrollInstant) {
+            listState.scrollToItem(idx, state.pendingScrollOffset.coerceAtLeast(0))
+        } else {
+            listState.animateScrollToItem(idx)
+        }
         viewModel.clearPendingScroll()
+    }
+
+    // Persist the visible message and pixel offset so reopening resumes here.
+    LaunchedEffect(state.activeChatItem?.id, state.activeChatData?.messages?.size, state.isFullscreen) {
+        val chatId = state.activeChatItem?.id ?: return@LaunchedEffect
+        val data = state.activeChatData ?: return@LaunchedEffect
+        if (data.messages.isEmpty()) return@LaunchedEffect
+        snapshotFlow {
+            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+        }
+            .distinctUntilChanged()
+            .debounce(450L)
+            .collect { (visibleIndex, visibleOffset) ->
+                val current = state
+                if (
+                    current.activeChatItem?.id == chatId &&
+                    !current.isLoadingChat &&
+                    current.pendingScrollToMsgIndex == null
+                ) {
+                    val systemItemVisible = data.systemInstruction.isNotBlank() && !current.isFullscreen
+                    val msgIndex = (visibleIndex - if (systemItemVisible) 1 else 0)
+                        .coerceIn(0, data.messages.lastIndex)
+                    viewModel.saveReadingPosition(chatId, msgIndex, visibleOffset)
+                }
+            }
     }
 
     // Auto-clear flash highlight after 1.5s
@@ -307,7 +357,53 @@ private fun StudioReaderApp(viewModel: MainViewModel) {
             )
         }
     ) {
-        Box(modifier = Modifier.fillMaxSize().background(colors.bgApp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.bgApp)
+                .then(
+                    if (state.isFullscreen) {
+                        Modifier.pointerInput(Unit) {
+                            var downTime = 0L
+                            var downPosition = Offset.Zero
+                            var lastTapTime = 0L
+                            var lastTapPosition = Offset.Zero
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull() ?: continue
+                                    if (change.changedToDown()) {
+                                        downTime = change.uptimeMillis
+                                        downPosition = change.position
+                                    } else if (change.changedToUp()) {
+                                        val duration = change.uptimeMillis - downTime
+                                        val movement = hypot(
+                                            change.position.x - downPosition.x,
+                                            change.position.y - downPosition.y
+                                        )
+                                        if (duration <= 250L && movement <= 40f) {
+                                            val sinceLastTap = change.uptimeMillis - lastTapTime
+                                            val tapDistance = hypot(
+                                                change.position.x - lastTapPosition.x,
+                                                change.position.y - lastTapPosition.y
+                                            )
+                                            if (sinceLastTap in 1..350L && tapDistance <= 120f) {
+                                                showFullscreenControls = !showFullscreenControls
+                                                lastTapTime = 0L
+                                            } else {
+                                                lastTapTime = change.uptimeMillis
+                                                lastTapPosition = change.position
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
             Scaffold(
                 containerColor = colors.bgApp,
                 snackbarHost = {
@@ -331,6 +427,7 @@ private fun StudioReaderApp(viewModel: MainViewModel) {
                                 isDark = colors.isDark,
                                 highlightModeEnabled = state.highlightModeEnabled,
                                 activeHighlightColorId = state.settings.activeHighlightColorId,
+                                activeHighlightCustomColorArgb = state.settings.activeHighlightCustomColorArgb,
                                 onOpenStartDrawer = { scope.launch { startDrawerState.open() } },
                                 onOpenEndDrawer = { endDrawerOpen = true },
                                 onTitleClick = {
@@ -366,7 +463,10 @@ private fun StudioReaderApp(viewModel: MainViewModel) {
                                 HighlightModeBar(
                                     strings = strings,
                                     activeColorId = state.settings.activeHighlightColorId,
+                                    activeCustomColorArgb = state.settings.activeHighlightCustomColorArgb,
+                                    canUndo = state.canUndoHighlight,
                                     onSelectColor = viewModel::setActiveHighlightColor,
+                                    onUndo = viewModel::undoHighlight,
                                     onClose = viewModel::toggleHighlightMode
                                 )
                             }
@@ -613,12 +713,13 @@ private fun StudioReaderApp(viewModel: MainViewModel) {
                                         highlights = highlightsByMsg[msg.index].orEmpty(),
                                         highlightModeEnabled = state.highlightModeEnabled,
                                         activeHighlightColorId = state.settings.activeHighlightColorId,
+                                        activeHighlightCustomColorArgb = state.settings.activeHighlightCustomColorArgb,
                                         editMode = state.editMode,
                                         isSelected = msg.index in state.selectedMsgIndices,
                                         isFlashing = state.flashMsgIndex == msg.index,
                                         isFullscreen = state.isFullscreen,
-                                        onCreateHighlight = { section, blockIdx, s, e, plain ->
-                                            viewModel.createHighlight(msg.index, section, blockIdx, s, e, plain)
+                                        onCreateHighlight = { section, blockIdx, s, e, plain, plainOffsetBase ->
+                                            viewModel.createHighlight(msg.index, section, blockIdx, s, e, plain, plainOffsetBase)
                                         },
                                         onHighlightTapped = viewModel::onHighlightTapped,
                                         onCopy = { viewModel.copyText(it, strings.copied) },
@@ -678,7 +779,8 @@ private fun StudioReaderApp(viewModel: MainViewModel) {
                                                     highlights = emptyList(),
                                                     highlightModeEnabled = false,
                                                     activeHighlightColorId = 1,
-                                                    onCreateHighlight = { _, _, _, _, _ -> },
+                                                    activeHighlightCustomColorArgb = state.settings.activeHighlightCustomColorArgb,
+                                                    onCreateHighlight = { _, _, _, _, _, _ -> },
                                                     onHighlightTapped = {},
                                                     onCopyCode = { viewModel.copyText(it, strings.copied) }
                                                 )
@@ -730,25 +832,31 @@ private fun StudioReaderApp(viewModel: MainViewModel) {
                                     }
                                 }
                             }
-
-                            // Ultra-minimal translucent corner pill in TRUE Full-Immersion Fullscreen
-                            if (state.isFullscreen) {
-                                FullscreenCornerPill(
-                                    strings = strings,
-                                    highlightModeEnabled = state.highlightModeEnabled,
-                                    activeColorId = state.settings.activeHighlightColorId,
-                                    onToggleHighlightMode = viewModel::toggleHighlightMode,
-                                    onCycleColor = {
-                                        val next = (state.settings.activeHighlightColorId % 5) + 1
-                                        viewModel.setActiveHighlightColor(next)
-                                    },
-                                    onExitFullscreen = { viewModel.setFullscreen(false) },
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(14.dp)
-                                )
-                            }
                         }
+                    }
+
+                    AnimatedVisibility(
+                        visible = state.isFullscreen && showFullscreenControls,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(14.dp)
+                    ) {
+                        FullscreenCornerPill(
+                            strings = strings,
+                            highlightModeEnabled = state.highlightModeEnabled,
+                            activeColorId = state.settings.activeHighlightColorId,
+                            activeCustomColorArgb = state.settings.activeHighlightCustomColorArgb,
+                            canUndo = state.canUndoHighlight,
+                            onToggleHighlightMode = viewModel::toggleHighlightMode,
+                            onUndo = viewModel::undoHighlight,
+                            onCycleColor = {
+                                val next = (state.settings.activeHighlightColorId % 6) + 1
+                                viewModel.setActiveHighlightColor(next)
+                            },
+                            onExitFullscreen = { viewModel.setFullscreen(false) }
+                        )
                     }
 
                     // In-app highlight color/delete floating strip (works inside normal & true fullscreen!)
@@ -756,7 +864,9 @@ private fun StudioReaderApp(viewModel: MainViewModel) {
                         HighlightActionPopover(
                             strings = strings,
                             highlight = hl,
+                            canUndo = state.canUndoHighlight,
                             onSelectColor = viewModel::recolorSelectedHighlight,
+                            onUndo = viewModel::undoHighlight,
                             onDelete = viewModel::deleteSelectedHighlight,
                             onDismiss = viewModel::dismissHighlightPopover,
                             modifier = Modifier
