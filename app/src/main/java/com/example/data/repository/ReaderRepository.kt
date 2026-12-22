@@ -92,6 +92,20 @@ class ReaderRepository(
         db.chatItemDao().getItemById(chatId)
     }
 
+    suspend fun markChatOpened(chatId: String, now: Long = System.currentTimeMillis()) =
+        withContext(Dispatchers.IO) {
+            db.chatItemDao().updateLastOpened(chatId, now)
+        }
+
+    suspend fun saveReadingPosition(chatId: String, msgIndex: Int, offset: Int) =
+        withContext(Dispatchers.IO) {
+            db.chatItemDao().updateReadingPosition(
+                chatId,
+                msgIndex.coerceAtLeast(0),
+                offset.coerceAtLeast(0)
+            )
+        }
+
     suspend fun loadChat(chatId: String, forceRefresh: Boolean = false): Pair<ChatItemEntity, ChatData> =
         withContext(Dispatchers.IO) {
             val lock = getChatLock(chatId)
@@ -591,10 +605,14 @@ class ReaderRepository(
         startOffset: Int,
         endOffset: Int,
         colorId: Int,
-        blockPlainText: String
+        customColorArgb: Long? = null,
+        blockPlainText: String,
+        plainOffsetBase: Int = 0
     ): Long = withContext(Dispatchers.IO) {
-        val lo = minOf(startOffset, endOffset).coerceIn(0, blockPlainText.length)
-        val hi = maxOf(startOffset, endOffset).coerceIn(0, blockPlainText.length)
+        val lo = minOf(startOffset, endOffset)
+            .coerceIn(plainOffsetBase, plainOffsetBase + blockPlainText.length)
+        val hi = maxOf(startOffset, endOffset)
+            .coerceIn(plainOffsetBase, plainOffsetBase + blockPlainText.length)
         if (hi <= lo) return@withContext -1L
 
         val existing = db.highlightDao().getHighlightsForChat(chatId)
@@ -607,7 +625,7 @@ class ReaderRepository(
         for (h in existing) {
             val overlaps = h.startOffset < mergedEnd && h.endOffset > mergedStart
             if (overlaps) {
-                if (h.colorId == colorId) {
+                if (h.colorId == colorId && h.customColorArgb == customColorArgb) {
                     mergedStart = minOf(mergedStart, h.startOffset)
                     mergedEnd = maxOf(mergedEnd, h.endOffset)
                 }
@@ -616,7 +634,10 @@ class ReaderRepository(
         }
         toRemove.forEach { db.highlightDao().deleteHighlightById(it.id) }
 
-        val snippet = blockPlainText.substring(mergedStart, mergedEnd).replace(Regex("\\s+"), " ").trim().take(280)
+        val snippet = blockPlainText.substring(
+            (mergedStart - plainOffsetBase).coerceIn(0, blockPlainText.length),
+            (mergedEnd - plainOffsetBase).coerceIn(0, blockPlainText.length)
+        ).replace(Regex("\\s+"), " ").trim().take(280)
         db.highlightDao().insertHighlight(
             TextHighlightEntity(
                 chatId = chatId,
@@ -626,14 +647,29 @@ class ReaderRepository(
                 startOffset = mergedStart,
                 endOffset = mergedEnd,
                 colorId = colorId,
+                customColorArgb = customColorArgb,
                 selectedText = snippet,
                 createdAt = System.currentTimeMillis()
             )
         )
     }
 
-    suspend fun updateHighlightColor(highlightId: Long, colorId: Int) = withContext(Dispatchers.IO) {
-        db.highlightDao().updateHighlightColor(highlightId, colorId.coerceIn(1, 5))
+    suspend fun updateHighlightColor(
+        highlightId: Long,
+        colorId: Int,
+        customColorArgb: Long? = null
+    ) = withContext(Dispatchers.IO) {
+        db.highlightDao().updateHighlightColor(highlightId, colorId.coerceIn(1, 6), customColorArgb)
+    }
+
+    suspend fun replaceHighlightsForChat(
+        chatId: String,
+        highlights: List<TextHighlightEntity>
+    ) = withContext(Dispatchers.IO) {
+        db.highlightDao().clearHighlightsForChat(chatId)
+        if (highlights.isNotEmpty()) {
+            db.highlightDao().insertHighlights(highlights)
+        }
     }
 
     suspend fun deleteHighlight(highlightId: Long) = withContext(Dispatchers.IO) {
