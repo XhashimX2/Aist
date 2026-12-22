@@ -4,6 +4,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -13,6 +14,16 @@ val InterFontFamily = FontFamily(
     Font(R.font.inter, FontWeight.Medium),
     Font(R.font.inter, FontWeight.SemiBold),
     Font(R.font.inter, FontWeight.Bold)
+)
+
+// Arial-compatible Liberation Sans, with Noto Sans Arabic as glyph fallback.
+val ArialFontFamily = FontFamily(
+    Font(R.font.arial, FontWeight.Normal, FontStyle.Normal),
+    Font(R.font.arial_bold, FontWeight.Bold, FontStyle.Normal),
+    Font(R.font.arial_italic, FontWeight.Normal, FontStyle.Italic),
+    Font(R.font.arial_bold_italic, FontWeight.Bold, FontStyle.Italic),
+    Font(R.font.noto_sans_arabic, FontWeight.Normal, FontStyle.Normal),
+    Font(R.font.noto_sans_arabic, FontWeight.Bold, FontStyle.Normal)
 )
 
 val CairoFontFamily = FontFamily(
@@ -55,6 +66,7 @@ data class AppFontOption(
 
 val AvailableFonts: List<AppFontOption> = listOf(
     AppFontOption("Inter", "Inter", InterFontFamily),
+    AppFontOption("Arial", "Arial", ArialFontFamily),
     AppFontOption("Cairo", "Cairo (Arabic / EN)", CairoFontFamily),
     AppFontOption("Tajawal", "Tajawal (Arabic)", TajawalFontFamily),
     AppFontOption("IBM Plex Sans Arabic", "IBM Plex Sans Arabic", IbmPlexArabicFontFamily),

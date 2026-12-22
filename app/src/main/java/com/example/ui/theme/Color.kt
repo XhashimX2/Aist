@@ -154,3 +154,26 @@ enum class HighlightPaletteColor(
         fun fromId(id: Int): HighlightPaletteColor = entries.firstOrNull { it.id == id } ?: AMBER
     }
 }
+
+const val CUSTOM_HIGHLIGHT_COLOR_ID = 6
+
+fun highlightSwatch(colorId: Int, customColorArgb: Long?): Color =
+    if (colorId == CUSTOM_HIGHLIGHT_COLOR_ID && customColorArgb != null) {
+        Color(customColorArgb)
+    } else {
+        HighlightPaletteColor.fromId(colorId).swatch
+    }
+
+fun highlightFill(colorId: Int, customColorArgb: Long?, isDark: Boolean): Color =
+    if (colorId == CUSTOM_HIGHLIGHT_COLOR_ID && customColorArgb != null) {
+        Color(customColorArgb).copy(alpha = if (isDark) 0.32f else 0.42f)
+    } else {
+        HighlightPaletteColor.fromId(colorId).fill(isDark)
+    }
+
+fun highlightBorder(colorId: Int, customColorArgb: Long?, isDark: Boolean): Color =
+    if (colorId == CUSTOM_HIGHLIGHT_COLOR_ID && customColorArgb != null) {
+        Color(customColorArgb).copy(alpha = if (isDark) 0.55f else 0.65f)
+    } else {
+        HighlightPaletteColor.fromId(colorId).border(isDark)
+    }
