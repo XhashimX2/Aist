@@ -42,7 +42,10 @@ data class ChatItemEntity(
     @ColumnInfo(name = "origin_type") val originType: String = "folder", // "folder" or "local"
     @ColumnInfo(name = "search_text") val searchText: String = "",
     @ColumnInfo(name = "created_at") val createdAt: Long = 0L,
-    @ColumnInfo(name = "updated_at") val updatedAt: Long = 0L
+    @ColumnInfo(name = "updated_at") val updatedAt: Long = 0L,
+    @ColumnInfo(name = "last_opened_at") val lastOpenedAt: Long = 0L,
+    @ColumnInfo(name = "last_scroll_msg_index") val lastScrollMsgIndex: Int = 0,
+    @ColumnInfo(name = "last_scroll_offset") val lastScrollOffset: Int = 0
 ) {
     val effectiveName: String
         get() = if (!displayName.isNullOrBlank()) displayName else fileName
@@ -158,7 +161,8 @@ data class TextHighlightEntity(
     @ColumnInfo(name = "block_index") val blockIndex: Int,
     @ColumnInfo(name = "start_offset") val startOffset: Int,
     @ColumnInfo(name = "end_offset") val endOffset: Int,
-    @ColumnInfo(name = "color_id") val colorId: Int, // 1..5 HighlightPaletteColor
+    @ColumnInfo(name = "color_id") val colorId: Int, // 1..5 palette, 6 = custom
+    @ColumnInfo(name = "custom_color_argb") val customColorArgb: Long? = null,
     @ColumnInfo(name = "selected_text") val selectedText: String,
     @ColumnInfo(name = "created_at") val createdAt: Long = System.currentTimeMillis()
 )

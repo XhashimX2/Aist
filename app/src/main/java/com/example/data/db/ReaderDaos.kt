@@ -46,6 +46,7 @@ data class HighlightHubRow(
     @ColumnInfo(name = "msg_index") val msgIndex: Int,
     val section: String,
     @ColumnInfo(name = "color_id") val colorId: Int,
+    @ColumnInfo(name = "custom_color_argb") val customColorArgb: Long?,
     @ColumnInfo(name = "selected_text") val selectedText: String,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "chat_name") val chatName: String,
@@ -76,6 +77,9 @@ data class ChatItemWithHighlightCount(
     @ColumnInfo(name = "origin_type") val originType: String,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "last_opened_at") val lastOpenedAt: Long,
+    @ColumnInfo(name = "last_scroll_msg_index") val lastScrollMsgIndex: Int,
+    @ColumnInfo(name = "last_scroll_offset") val lastScrollOffset: Int,
     @ColumnInfo(name = "highlight_count") val highlightCount: Int
 )
 
@@ -89,7 +93,7 @@ interface ChatItemDao {
                i.file_size, i.mtime, i.is_cached, i.cached_size, i.cached_mtime, i.cache_path,
                i.source_available, i.model, i.total_tokens, i.message_count, i.first_msg_time,
                i.last_msg_time, i.ai_studio_url, i.parent_chat_id, i.origin_type,
-               i.created_at, i.updated_at,
+               i.created_at, i.updated_at, i.last_opened_at, i.last_scroll_msg_index, i.last_scroll_offset,
                (SELECT COUNT(*) FROM text_highlights th WHERE th.chat_id = i.id) AS highlight_count
         FROM items i
     """)
@@ -149,6 +153,16 @@ interface ChatItemDao {
 
     @Query("UPDATE items SET source_available = :available WHERE id = :id")
     suspend fun setSourceAvailable(id: String, available: Boolean)
+
+    @Query("UPDATE items SET last_opened_at = :now WHERE id = :id")
+    suspend fun updateLastOpened(id: String, now: Long)
+
+    @Query("""
+        UPDATE items
+        SET last_scroll_msg_index = :msgIndex, last_scroll_offset = :offset
+        WHERE id = :id
+    """)
+    suspend fun updateReadingPosition(id: String, msgIndex: Int, offset: Int)
 
     @Query("""
         UPDATE items SET
@@ -299,7 +313,7 @@ interface HighlightDao {
     suspend fun getHighlightsForChat(chatId: String): List<TextHighlightEntity>
 
     @Query("""
-        SELECT h.id, h.chat_id, h.msg_index, h.section, h.color_id, h.selected_text, h.created_at,
+        SELECT h.id, h.chat_id, h.msg_index, h.section, h.color_id, h.custom_color_argb, h.selected_text, h.created_at,
                COALESCE(NULLIF(i.display_name, ''), i.file_name) AS chat_name,
                i.subfolder
         FROM text_highlights h
@@ -314,8 +328,8 @@ interface HighlightDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHighlights(highlights: List<TextHighlightEntity>)
 
-    @Query("UPDATE text_highlights SET color_id = :colorId WHERE id = :id")
-    suspend fun updateHighlightColor(id: Long, colorId: Int)
+    @Query("UPDATE text_highlights SET color_id = :colorId, custom_color_argb = :customColorArgb WHERE id = :id")
+    suspend fun updateHighlightColor(id: Long, colorId: Int, customColorArgb: Long?)
 
     @Query("DELETE FROM text_highlights WHERE id = :id")
     suspend fun deleteHighlightById(id: Long)
