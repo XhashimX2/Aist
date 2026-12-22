@@ -64,7 +64,8 @@ fun MarkdownRenderer(
     highlights: List<TextHighlightEntity>,
     highlightModeEnabled: Boolean,
     activeHighlightColorId: Int,
-    onCreateHighlight: (section: String, blockIndex: Int, start: Int, end: Int, plain: String) -> Unit,
+    activeHighlightCustomColorArgb: Long = 0xFFF3C969,
+    onCreateHighlight: (section: String, blockIndex: Int, start: Int, end: Int, plain: String, plainOffsetBase: Int) -> Unit,
     onHighlightTapped: (TextHighlightEntity) -> Unit,
     onCopyCode: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -77,7 +78,7 @@ fun MarkdownRenderer(
     val baseSize = fontSizeSp.sp
     val lineHeight = (fontSizeSp * 1.62f).sp
     val mathFg = if (colors.isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8)
-    val inlineCodeFg = if (colors.isDark) Color(0xFFFDE68A) else Color(0xFFB45309)
+    val inlineCodeFg = colors.textBright
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -123,7 +124,8 @@ fun MarkdownRenderer(
                                 highlights = blockHighlights,
                                 highlightModeEnabled = highlightModeEnabled,
                                 activeHighlightColorId = activeHighlightColorId,
-                                onCreateHighlight = { s, e, p -> onCreateHighlight(section, block.blockIndex, s, e, p) },
+                                activeHighlightCustomColorArgb = activeHighlightCustomColorArgb,
+                                onCreateHighlight = { s, e, p -> onCreateHighlight(section, block.blockIndex, s, e, p, 0) },
                                 onHighlightTapped = onHighlightTapped,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -163,7 +165,8 @@ fun MarkdownRenderer(
                             highlights = blockHighlights,
                             highlightModeEnabled = highlightModeEnabled,
                             activeHighlightColorId = activeHighlightColorId,
-                            onCreateHighlight = { s, e, p -> onCreateHighlight(section, block.blockIndex, s, e, p) },
+                            activeHighlightCustomColorArgb = activeHighlightCustomColorArgb,
+                            onCreateHighlight = { s, e, p -> onCreateHighlight(section, block.blockIndex, s, e, p, 0) },
                             onHighlightTapped = onHighlightTapped,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -220,9 +223,10 @@ fun MarkdownRenderer(
                                         highlights = perItemHighlights,
                                         highlightModeEnabled = highlightModeEnabled,
                                         activeHighlightColorId = activeHighlightColorId,
+                                        activeHighlightCustomColorArgb = activeHighlightCustomColorArgb,
                                         onCreateHighlight = { s, e, p ->
                                             // Map list item offset into stable range within blockIndex
-                                            onCreateHighlight(section, block.blockIndex, subStart + s, subStart + e, p)
+                                            onCreateHighlight(section, block.blockIndex, subStart + s, subStart + e, p, subStart)
                                         },
                                         onHighlightTapped = { mapped ->
                                             val orig = blockHighlights.firstOrNull { it.id == mapped.id } ?: mapped
@@ -278,7 +282,8 @@ fun MarkdownRenderer(
                                 highlights = blockHighlights,
                                 highlightModeEnabled = highlightModeEnabled,
                                 activeHighlightColorId = activeHighlightColorId,
-                                onCreateHighlight = { s, e, p -> onCreateHighlight(section, block.blockIndex, s, e, p) },
+                                activeHighlightCustomColorArgb = activeHighlightCustomColorArgb,
+                                onCreateHighlight = { s, e, p -> onCreateHighlight(section, block.blockIndex, s, e, p, 0) },
                                 onHighlightTapped = onHighlightTapped,
                                 modifier = Modifier
                                     .weight(1f)
@@ -340,7 +345,8 @@ fun MarkdownRenderer(
                                         highlights = blockHighlights,
                                         highlightModeEnabled = highlightModeEnabled,
                                         activeHighlightColorId = activeHighlightColorId,
-                                        onCreateHighlight = { s, e, p -> onCreateHighlight(section, block.blockIndex, s, e, p) },
+                                        activeHighlightCustomColorArgb = activeHighlightCustomColorArgb,
+                                        onCreateHighlight = { s, e, p -> onCreateHighlight(section, block.blockIndex, s, e, p, 0) },
                                         onHighlightTapped = onHighlightTapped,
                                         modifier = Modifier.fillMaxWidth()
                                     )
@@ -357,7 +363,15 @@ fun MarkdownRenderer(
                         code = block.code,
                         initiallyCollapsed = startCollapsed,
                         fontSizeSp = (fontSizeSp - 1).coerceAtLeast(10),
-                        onCopy = { onCopyCode(block.code) }
+                        onCopy = { onCopyCode(block.code) },
+                        highlights = blockHighlights,
+                        highlightModeEnabled = highlightModeEnabled,
+                        activeHighlightColorId = activeHighlightColorId,
+                        activeHighlightCustomColorArgb = activeHighlightCustomColorArgb,
+                        onCreateHighlight = { s, e, plain ->
+                            onCreateHighlight(section, block.blockIndex, s, e, plain, 0)
+                        },
+                        onHighlightTapped = onHighlightTapped
                     )
                 }
 
@@ -373,11 +387,21 @@ fun MarkdownRenderer(
                                 .horizontalScroll(rememberScrollState())
                                 .padding(12.dp)
                         ) {
-                            Text(
-                                text = block.tex,
-                                color = mathFg,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = (fontSizeSp - 0.5f).sp
+                            HighlightableTextBlock(
+                                text = AnnotatedString(block.tex),
+                                style = TextStyle(
+                                    color = mathFg,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = (fontSizeSp - 0.5f).sp
+                                ),
+                                highlights = blockHighlights,
+                                highlightModeEnabled = highlightModeEnabled,
+                                activeHighlightColorId = activeHighlightColorId,
+                                activeHighlightCustomColorArgb = activeHighlightCustomColorArgb,
+                                onCreateHighlight = { s, e, plain ->
+                                    onCreateHighlight(section, block.blockIndex, s, e, plain, 0)
+                                },
+                                onHighlightTapped = onHighlightTapped
                             )
                         }
                     }
@@ -394,13 +418,55 @@ fun MarkdownRenderer(
                             modifier = Modifier.horizontalScroll(rememberScrollState())
                         ) {
                             Row(modifier = Modifier.background(colors.bgSurfaceHigh)) {
-                                block.headers.forEach { h ->
-                                    Text(
-                                        text = h,
-                                        color = colors.textBright,
-                                        fontFamily = fontFamily,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = (fontSizeSp - 1).coerceAtLeast(10).sp,
+                                block.headers.forEachIndexed { cIdx, h ->
+                                    val subStart = cIdx * 10000
+                                    val annotated = remember(h, colors.isDark, fontSizeSp) {
+                                        MarkdownParser.buildInlineAnnotatedString(
+                                            raw = h,
+                                            linkColor = colors.textLink,
+                                            inlineCodeBg = colors.bgInlineCode,
+                                            inlineCodeFg = inlineCodeFg,
+                                            mathFg = mathFg,
+                                            monoFamily = JetBrainsMonoFontFamily,
+                                            baseFontSize = (fontSizeSp - 1).coerceAtLeast(10).sp
+                                        )
+                                    }
+                                    val cellHighlights = remember(blockHighlights, subStart) {
+                                        blockHighlights.filter {
+                                            it.startOffset in subStart until (subStart + 10000)
+                                        }.map {
+                                            it.copy(
+                                                startOffset = it.startOffset - subStart,
+                                                endOffset = it.endOffset - subStart
+                                            )
+                                        }
+                                    }
+                                    HighlightableTextBlock(
+                                        text = annotated,
+                                        style = TextStyle(
+                                            color = colors.textBright,
+                                            fontFamily = fontFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = (fontSizeSp - 1).coerceAtLeast(10).sp
+                                        ),
+                                        highlights = cellHighlights,
+                                        highlightModeEnabled = highlightModeEnabled,
+                                        activeHighlightColorId = activeHighlightColorId,
+                                        activeHighlightCustomColorArgb = activeHighlightCustomColorArgb,
+                                        onCreateHighlight = { s, e, plain ->
+                                            onCreateHighlight(
+                                                section,
+                                                block.blockIndex,
+                                                subStart + s,
+                                                subStart + e,
+                                                plain,
+                                                subStart
+                                            )
+                                        },
+                                        onHighlightTapped = { mapped ->
+                                            val orig = blockHighlights.firstOrNull { it.id == mapped.id } ?: mapped
+                                            onHighlightTapped(orig)
+                                        },
                                         modifier = Modifier
                                             .width(128.dp)
                                             .padding(horizontal = 10.dp, vertical = 8.dp)
@@ -416,11 +482,53 @@ fun MarkdownRenderer(
                                 ) {
                                     block.headers.indices.forEach { cIdx ->
                                         val cell = row.getOrNull(cIdx).orEmpty()
-                                        Text(
-                                            text = cell,
-                                            color = colors.textPrimary,
-                                            fontFamily = fontFamily,
-                                            fontSize = (fontSizeSp - 1).coerceAtLeast(10).sp,
+                                        val subStart = ((rIdx + 1) * block.headers.size + cIdx) * 10000
+                                        val annotated = remember(cell, colors.isDark, fontSizeSp) {
+                                            MarkdownParser.buildInlineAnnotatedString(
+                                                raw = cell,
+                                                linkColor = colors.textLink,
+                                                inlineCodeBg = colors.bgInlineCode,
+                                                inlineCodeFg = inlineCodeFg,
+                                                mathFg = mathFg,
+                                                monoFamily = JetBrainsMonoFontFamily,
+                                                baseFontSize = (fontSizeSp - 1).coerceAtLeast(10).sp
+                                            )
+                                        }
+                                        val cellHighlights = remember(blockHighlights, subStart) {
+                                            blockHighlights.filter {
+                                                it.startOffset in subStart until (subStart + 10000)
+                                            }.map {
+                                                it.copy(
+                                                    startOffset = it.startOffset - subStart,
+                                                    endOffset = it.endOffset - subStart
+                                                )
+                                            }
+                                        }
+                                        HighlightableTextBlock(
+                                            text = annotated,
+                                            style = TextStyle(
+                                                color = colors.textPrimary,
+                                                fontFamily = fontFamily,
+                                                fontSize = (fontSizeSp - 1).coerceAtLeast(10).sp
+                                            ),
+                                            highlights = cellHighlights,
+                                            highlightModeEnabled = highlightModeEnabled,
+                                            activeHighlightColorId = activeHighlightColorId,
+                                            activeHighlightCustomColorArgb = activeHighlightCustomColorArgb,
+                                            onCreateHighlight = { s, e, plain ->
+                                                onCreateHighlight(
+                                                    section,
+                                                    block.blockIndex,
+                                                    subStart + s,
+                                                    subStart + e,
+                                                    plain,
+                                                    subStart
+                                                )
+                                            },
+                                            onHighlightTapped = { mapped ->
+                                                val orig = blockHighlights.firstOrNull { it.id == mapped.id } ?: mapped
+                                                onHighlightTapped(orig)
+                                            },
                                             modifier = Modifier
                                                 .width(128.dp)
                                                 .padding(horizontal = 10.dp, vertical = 7.dp)
@@ -454,7 +562,13 @@ fun CodeBlockCard(
     initiallyCollapsed: Boolean,
     fontSizeSp: Int,
     onCopy: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    highlights: List<TextHighlightEntity> = emptyList(),
+    highlightModeEnabled: Boolean = false,
+    activeHighlightColorId: Int = 1,
+    activeHighlightCustomColorArgb: Long = 0xFFF3C969,
+    onCreateHighlight: (start: Int, end: Int, plain: String) -> Unit = { _, _, _ -> },
+    onHighlightTapped: (TextHighlightEntity) -> Unit = {}
 ) {
     val colors = LocalReaderColors.current
     var collapsed by remember(code, initiallyCollapsed) { mutableStateOf(initiallyCollapsed) }
@@ -514,12 +628,20 @@ fun CodeBlockCard(
                             .horizontalScroll(rememberScrollState())
                             .padding(12.dp)
                     ) {
-                        Text(
+                        HighlightableTextBlock(
                             text = highlighted,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = fontSizeSp.sp,
-                            lineHeight = (fontSizeSp * 1.48f).sp,
-                            color = colors.textPrimary
+                            style = TextStyle(
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = fontSizeSp.sp,
+                                lineHeight = (fontSizeSp * 1.48f).sp,
+                                color = colors.textPrimary
+                            ),
+                            highlights = highlights,
+                            highlightModeEnabled = highlightModeEnabled,
+                            activeHighlightColorId = activeHighlightColorId,
+                            activeHighlightCustomColorArgb = activeHighlightCustomColorArgb,
+                            onCreateHighlight = onCreateHighlight,
+                            onHighlightTapped = onHighlightTapped
                         )
                     }
                 }
@@ -539,10 +661,10 @@ private val codeNumbers = Regex("\\b\\d+(?:\\.\\d+)?\\b")
 
 private fun highlightCodeSyntax(code: String, isDark: Boolean): AnnotatedString = buildAnnotatedString {
     append(code)
-    val kwColor = if (isDark) Color(0xFFC084FC) else Color(0xFF7E22CE)
-    val strColor = if (isDark) Color(0xFF86EFAC) else Color(0xFF15803D)
-    val cmtColor = if (isDark) Color(0xFF6F7681) else Color(0xFF64748B)
-    val numColor = if (isDark) Color(0xFFFBBF24) else Color(0xFFB45309)
+    val kwColor = if (isDark) Color(0xFFFCFCFC) else Color(0xFF000000)
+    val strColor = if (isDark) Color(0xFFA8A8A8) else Color(0xFF525252)
+    val cmtColor = if (isDark) Color(0xFF6F6F6F) else Color(0xFF9A9A9A)
+    val numColor = if (isDark) Color(0xFFA8A8A8) else Color(0xFF525252)
 
     codeNumbers.findAll(code).forEach {
         addStyle(SpanStyle(color = numColor), it.range.first, it.range.last + 1)

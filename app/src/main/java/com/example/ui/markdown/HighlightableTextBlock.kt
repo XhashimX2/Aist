@@ -10,7 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -25,7 +25,8 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.example.data.db.TextHighlightEntity
-import com.example.ui.theme.HighlightPaletteColor
+import com.example.ui.theme.highlightBorder
+import com.example.ui.theme.highlightFill
 import com.example.ui.theme.LocalReaderColors
 import kotlin.math.max
 import kotlin.math.min
@@ -46,6 +47,7 @@ fun HighlightableTextBlock(
     highlights: List<TextHighlightEntity>,
     highlightModeEnabled: Boolean,
     activeHighlightColorId: Int,
+    activeHighlightCustomColorArgb: Long = 0xFFF3C969,
     onCreateHighlight: (startOffset: Int, endOffset: Int, plainText: String) -> Unit,
     onHighlightTapped: (highlight: TextHighlightEntity) -> Unit,
     modifier: Modifier = Modifier
@@ -62,6 +64,7 @@ fun HighlightableTextBlock(
     val latestHighlights by rememberUpdatedState(highlights)
     val latestHighlightMode by rememberUpdatedState(highlightModeEnabled)
     val latestActiveColor by rememberUpdatedState(activeHighlightColorId)
+    val latestActiveCustomColor by rememberUpdatedState(activeHighlightCustomColorArgb)
     val latestOnCreate by rememberUpdatedState(onCreateHighlight)
     val latestOnTap by rememberUpdatedState(onHighlightTapped)
 
@@ -143,22 +146,22 @@ fun HighlightableTextBlock(
         style = style,
         onTextLayout = { layoutResult = it },
         modifier = modifier
-            .drawBehind {
-                val layout = layoutResult ?: return@drawBehind
+            .drawWithContent {
+                drawContent()
+                val layout = layoutResult ?: return@drawWithContent
                 val maxLen = plain.length
-                if (maxLen == 0) return@drawBehind
+                if (maxLen == 0) return@drawWithContent
 
                 // Saved persistent highlights
                 for (h in highlights) {
                     val lo = h.startOffset.coerceIn(0, maxLen)
                     val hi = h.endOffset.coerceIn(0, maxLen)
                     if (hi <= lo) continue
-                    val palette = HighlightPaletteColor.fromId(h.colorId)
                     drawRoundedHighlightRange(
                         layout = layout,
                         start = lo,
                         end = hi,
-                        fillColor = palette.fill(colors.isDark),
+                        fillColor = highlightFill(h.colorId, h.customColorArgb, colors.isDark),
                         borderColor = null
                     )
                 }
@@ -170,13 +173,20 @@ fun HighlightableTextBlock(
                     val lo = min(ds, de).coerceIn(0, maxLen)
                     val hi = max(ds, de).coerceIn(0, maxLen)
                     if (hi > lo) {
-                        val palette = HighlightPaletteColor.fromId(latestActiveColor)
                         drawRoundedHighlightRange(
                             layout = layout,
                             start = lo,
                             end = hi,
-                            fillColor = palette.fill(colors.isDark),
-                            borderColor = palette.border(colors.isDark)
+                            fillColor = highlightFill(
+                                latestActiveColor,
+                                latestActiveCustomColor.takeIf { latestActiveColor == 6 },
+                                colors.isDark
+                            ),
+                            borderColor = highlightBorder(
+                                latestActiveColor,
+                                latestActiveCustomColor.takeIf { latestActiveColor == 6 },
+                                colors.isDark
+                            )
                         )
                     }
                 }
