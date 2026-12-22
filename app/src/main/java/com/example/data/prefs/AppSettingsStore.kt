@@ -16,7 +16,8 @@ data class AppSettings(
     val rootFolderUri: String = "",
     val rootFolderName: String = "",
     val defaultSort: String = "last_desc",
-    val activeHighlightColorId: Int = 1, // 1..5 calm palette
+    val activeHighlightColorId: Int = 1, // 1..5 calm palette, 6 = custom
+    val activeHighlightCustomColorArgb: Long = 0xFFF3C969,
     val geminiApiKey: String = "",
     val chatDefaultModel: String = "gemini-3.5-flash-lite",
     val chatStreamEnabled: Boolean = true,
@@ -48,7 +49,8 @@ class AppSettingsStore(context: Context) {
         rootFolderUri = prefs.getString("root_folder_uri", "") ?: "",
         rootFolderName = prefs.getString("root_folder_name", "") ?: "",
         defaultSort = prefs.getString("default_sort", "last_desc") ?: "last_desc",
-        activeHighlightColorId = prefs.getInt("active_highlight_color", 1).coerceIn(1, 5),
+        activeHighlightColorId = prefs.getInt("active_highlight_color", 1).coerceIn(1, 6),
+        activeHighlightCustomColorArgb = prefs.getLong("active_highlight_custom_color", 0xFFF3C969),
         geminiApiKey = secretsPrefs.getString("gemini_api_key", "") ?: "",
         chatDefaultModel = prefs.getString("chat_default_model", "gemini-3.5-flash-lite") ?: "gemini-3.5-flash-lite",
         chatStreamEnabled = prefs.getBoolean("chat_stream_enabled", true),
@@ -68,8 +70,8 @@ class AppSettingsStore(context: Context) {
                 language = if (it.language in listOf("en", "ar")) it.language else "en",
                 theme = if (it.theme in listOf("dark", "light")) it.theme else "dark",
                 fontSizeSp = it.fontSizeSp.coerceIn(10, 28),
-                activeHighlightColorId = it.activeHighlightColorId.coerceIn(1, 5),
-                defaultSort = if (it.defaultSort in listOf("last_desc", "last_asc", "first_desc", "first_asc", "name_asc")) it.defaultSort else "last_desc",
+                activeHighlightColorId = it.activeHighlightColorId.coerceIn(1, 6),
+                defaultSort = if (it.defaultSort in listOf("recent", "last_desc", "last_asc", "first_desc", "first_asc", "name_asc")) it.defaultSort else "last_desc",
                 chatThinkingBudget = it.chatThinkingBudget.coerceAtLeast(0),
                 chatMaxOutputTokens = it.chatMaxOutputTokens.coerceAtLeast(0),
                 geminiApiKey = it.geminiApiKey.trim(),
@@ -88,6 +90,7 @@ class AppSettingsStore(context: Context) {
             .putString("root_folder_name", next.rootFolderName)
             .putString("default_sort", next.defaultSort)
             .putInt("active_highlight_color", next.activeHighlightColorId)
+            .putLong("active_highlight_custom_color", next.activeHighlightCustomColorArgb)
             .putString("chat_default_model", next.chatDefaultModel)
             .putBoolean("chat_stream_enabled", next.chatStreamEnabled)
             .putString("chat_thinking_mode", next.chatThinkingMode)
